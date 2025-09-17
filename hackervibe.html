@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Hacker Vibe — Console</title>
+<style>
+  /* ===== Reset / base ===== */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html,body { height: 100%; }
+  body {
+    background: #020205;
+    color: #cde;
+    font-family: "Inter", "Roboto", monospace;
+    -webkit-font-smoothing: antialiased;
+    display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+
+  /* ===== Matrix rain canvas behind ===== */
+  #matrix { position: fixed; inset:0; z-index:0; background: linear-gradient(180deg, rgba(0,8,10,0.4), rgba(0,0,0,0.6)); }
+
+  /* ===== Layout ===== */
+  .wrap { z-index:2; width:100%; max-width:1200px; display:grid; grid-template-columns: 1fr 420px; gap:24px; align-items:stretch; }
+  .left { background: linear-gradient(180deg, rgba(2,6,23,0.6), rgba(2,10,20,0.9)); border-radius: 12px; padding:20px; border: 1px solid rgba(124,255,183,0.06); box-shadow: 0 10px 40px rgba(0,0,0,0.6); position:relative; overflow:hidden; }
+  .right { background: linear-gradient(180deg, rgba(6,9,20,0.75), rgba(2,3,10,0.9)); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:12px; border: 1px solid rgba(125,211,252,0.04); box-shadow: inset 0 1px 0 rgba(255,255,255,0.02); }
+
+  h1 { color:#7ef9a6; font-size:20px; margin-bottom:8px; letter-spacing:1px; }
+  p.lead { color:#9fb9b7; font-size:13px; margin-bottom:14px; }
+
+  /* ===== Terminal area ===== */
+  .terminal { background: rgba(0,0,0,0.45); border-radius: 10px; padding:12px; min-height:240px; color:#9ff9c4; font-family: "Source Code Pro", monospace; font-size:13px; overflow:auto; border: 1px dashed rgba(125,255,165,0.06); }
+  .term-line { margin-bottom:6px; line-height:1.4; opacity:0.95; }
+  .muted { color:#6f8f8b; }
+
+  /* ===== Login card ===== */
+  .login { display:flex; flex-direction:column; gap:10px; background: linear-gradient(180deg, rgba(3,10,20,0.6), rgba(2,5,10,0.6)); padding:14px; border-radius:10px; border: 1px solid rgba(125,211,252,0.04); }
+  label { color:#9fb9b7; font-size:13px; margin-bottom:6px; display:block; }
+  input[type="text"], input[type="password"] { width:100%; padding:10px 12px; border-radius:8px; background: rgba(255,255,255,0.02); color:#dff; border:1px solid rgba(255,255,255,0.03); }
+  .actions { display:flex; gap:8px; align-items:center; }
+  button { padding:10px 12px; border-radius:8px; border: none; cursor:pointer; font-weight:600; background: linear-gradient(90deg,#00ff94,#00b3ff); color:#001; letter-spacing:0.3px; }
+  .ghost { background:transparent; border:1px solid rgba(255,255,255,0.06); color:#9fb9b7; }
+
+  .status { padding:8px 10px; border-radius:8px; font-weight:600; font-size:13px; display:inline-block; margin-top:8px; }
+
+  /* ===== Glitch heading ===== */
+  .title-glitch { font-weight:800; font-size:28px; color:#7ef9a6; position:relative; letter-spacing:1px; text-transform:uppercase; margin-bottom:8px; filter: drop-shadow(0 4px 12px rgba(0,255,160,0.06)); }
+  .title-glitch::after, .title-glitch::before { content: attr(data-text); position:absolute; left:0; top:0; width:100%; opacity:0.6; clip-path:polygon(0 0,100% 0,100% 50%,0 50%); }
+  .title-glitch::before { transform:translate(-2px,-2px); color:#00ffd0; mix-blend-mode:screen; animation: glitch1 2.3s infinite linear; }
+  .title-glitch::after { transform:translate(2px,2px); color:#0090ff; mix-blend-mode:screen; animation: glitch2 2.6s infinite linear; }
+  @keyframes glitch1 { 0%{transform:translate(-2px,-2px)} 50%{transform:translate(-6px,0)} 100%{transform:translate(-2px,-2px)} }
+  @keyframes glitch2 { 0%{transform:translate(2px,2px)} 50%{transform:translate(6px,0)} 100%{transform:translate(2px,2px)} }
+
+  /* ===== Table / data UI ===== */
+  .panel { background: rgba(0,0,0,0.28); border-radius:10px; padding:12px; border:1px solid rgba(255,255,255,0.02); }
+  .toolbar { display:flex; gap:8px; align-items:center; margin-bottom:10px; }
+  .search { flex:1; }
+
+  table { width:100%; border-collapse:collapse; font-size:13px; font-family:monospace; }
+  th, td { padding:8px 10px; border-bottom:1px dashed rgba(255,255,255,0.03); text-align:left; }
+  th { color:#9ff9c4; font-weight:700; font-size:12px; }
+  tr:hover { background: linear-gradient(90deg, rgba(0,255,150,0.03), rgba(0,170,255,0.02)); }
+  .tag { display:inline-block; padding:4px 8px; border-radius:999px; font-size:12px; background: rgba(0,255,150,0.06); color:#9ff9c4; }
+
+  /* ===== responsive ===== */
+  @media (max-width:980px) { .wrap { grid-template-columns: 1fr; } .right { order:-1; } .left { min-height:420px; } }
+
+  /* ===== cursor ===== */
+  .cursor { display:inline-block; width:8px; height:14px; background:#9ff9c4; margin-left:6px; vertical-align:middle; animation: blink 1s step-start infinite; }
+  @keyframes blink { 50%{opacity:0} }
+
+  .access-granted { animation: glow 1.8s ease-in-out 1; border: 1px solid rgba(0,255,160,0.2); box-shadow: 0 8px 40px rgba(0,255,160,0.06); }
+  @keyframes glow { 0%{transform:scale(.995)} 50%{transform:scale(1.02)} 100%{transform:scale(1)} }
+
+  /* small footer */
+  .footer-small { font-size:12px; color:#5f8f8d; margin-top:6px; display:flex; justify-content:space-between; gap:8px; align-items:center; }
+
+  /* pager */
+  .nav { display:flex; gap:8px; margin-bottom:8px; }
+  .nav button { background:transparent; border:1px solid rgba(255,255,255,0.04); color:#9fb9b7; padding:8px 10px; border-radius:8px; }
+  .nav button.active { color:#001; background: linear-gradient(90deg,#00ff94,#00b3ff); }
+
+  .detail { white-space:pre-wrap; font-family:monospace; font-size:13px; }
+</style>
+</head>
+<body>
+  <canvas id="matrix"></canvas>
+
+  <div class="wrap" role="main" aria-live="polite">
+    <!-- LEFT: Terminal / Hacker feed + content pages -->
+    <section class="left" aria-labelledby="hackTitle">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px;">
+        <div>
+          <div class="title-glitch" data-text="SYS INTRUSION">SYS INTRUSION</div>
+          <div class="small muted">live session • neon console</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:12px; color:#9fb9b7;">node</div>
+          <div style="font-weight:700; color:#c9ffde;">v-hack.9</div>
+        </div>
+      </div>
+
+      <div id="terminal" class="terminal" tabindex="0" aria-live="polite" aria-atomic="false">
+        <div class="term-line muted">[boot] initializing neural matrix...</div>
+        <div class="term-line muted">[boot] loading core modules: crypto · shimmer · flux</div>
+        <div class="term-line muted">[boot] welcome. use the navigation to view data.</div>
+      </div>
+
+      <div style="margin-top:12px; display:flex; gap:8px; align-items:center; justify-content:space-between;">
+        <div class="nav" role="tablist" aria-label="Main views">
+          <button id="nav-login" class="active" role="tab">Login</button>
+          <button id="nav-crime" role="tab">Criminal Data</button>
+          <button id="nav-acts" role="tab">Crime Acts</button>
+        </div>
+        <div class="footer-small" style="margin-top:0">
+          <div><span class="led green"></span>live</div>
+          <div class="small muted">Hacker vibe demo — responsive</div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT: panel area (login / data) -->
+    <aside class="right" aria-labelledby="panelTitle">
+      <h2 id="panelTitle" style="color:#7ef9a6; margin-bottom:6px">Access Console</h2>
+      <p class="lead">Enter credentials — the UI will respond with creative effects. (username: <strong>ansh</strong>, password: <strong>neha</strong>)</p>
+
+      <div id="panelContent">
+        <!-- LOGIN PANEL -->
+        <div id="panel-login" class="panel" role="region" aria-label="Login panel">
+          <div class="login" id="loginCard">
+            <div>
+              <label for="u">Username</label>
+              <input id="u" type="text" placeholder="username" autocomplete="off" />
+            </div>
+            <div>
+              <label for="p">Password</label>
+              <input id="p" type="password" placeholder="password" autocomplete="off" />
+            </div>
+
+            <div class="actions">
+              <button id="loginBtn">Authenticate</button>
+              <button id="demoBtn" class="ghost" title="Auto-fill demo">Auto fill</button>
+              <button id="clearBtn" class="ghost" title="Clear">Clear</button>
+            </div>
+
+            <div id="statusArea" style="margin-top:8px;">
+              <span id="status" class="status muted">idle</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- CRIMINAL DATA PANEL -->
+        <div id="panel-crime" class="panel" role="region" aria-label="Criminal data" hidden>
+          <div class="toolbar">
+            <input id="searchCrime" class="search" placeholder="Search by name, id or offence" />
+            <button id="exportCrime" class="ghost">Export CSV</button>
+            <button id="refreshCrime" class="ghost">Refresh</button>
+          </div>
+          <div style="overflow:auto; max-height:420px;">
+            <table id="crimeTable" aria-describedby="crimeDesc">
+              <thead><tr><th>ID</th><th>Name</th><th>Age</th><th>Offence</th><th>Severity</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div id="crimeDesc" class="small muted" style="margin-top:8px">Click a row to see details in the terminal feed.</div>
+        </div>
+
+        <!-- CRIME ACTS PANEL -->
+        <div id="panel-acts" class="panel" role="region" aria-label="Crime acts" hidden>
+          <div class="toolbar">
+            <input id="searchAct" class="search" placeholder="Filter acts (e.g. theft, cyber)" />
+            <button id="exportActs" class="ghost">Export</button>
+          </div>
+          <div style="overflow:auto; max-height:420px;">
+            <table id="actTable"><thead><tr><th>Code</th><th>Title</th><th>Year</th><th>Summary</th></tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;"><div class="small muted">Quick responses: the terminal will log attempts and show a 'hackery' animation on success.</div></div>
+    </aside>
+  </div>
+
+<script>
+/* ===== Matrix rain effect ===== */
+(function matrix(){ const canvas = document.getElementById('matrix'); const ctx = canvas.getContext('2d'); let width, height, cols, ypos; function resize(){ width = canvas.width = innerWidth; height = canvas.height = innerHeight; cols = Math.floor(width / 16) + 1; ypos = Array(cols).fill(0); } function frame(){ ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(0,0,width,height); ctx.fillStyle = '#00ff75'; ctx.font = '14px monospace'; ypos.forEach((y, idx) => { const text = String.fromCharCode(33 + Math.random()*94 | 0); const x = idx * 16; ctx.fillText(text, x, y); if (y > 100 + Math.random()*10000) ypos[idx] = 0; else ypos[idx] = y + 18; }); requestAnimationFrame(frame); } addEventListener('resize', resize); resize(); frame(); })();
+
+/* ===== Terminal utilities ===== */
+const terminal = document.getElementById('terminal');
+function appendTerm(text, opts = {}){ const div = document.createElement('div'); div.className = 'term-line'; if (opts.muted) div.classList.add('muted'); if (opts.html) div.innerHTML = text; else div.textContent = text; terminal.appendChild(div); terminal.scrollTop = terminal.scrollHeight; return div; }
+function typeLine(text, speed = 14){ return new Promise(res => { const div = document.createElement('div'); div.className = 'term-line'; terminal.appendChild(div); let i = 0; const cursor = document.createElement('span'); cursor.className = 'cursor'; function step(){ if (i < text.length) { div.textContent += text[i++]; terminal.scrollTop = terminal.scrollHeight; setTimeout(step, speed); } else { cursor.remove(); terminal.scrollTop = terminal.scrollHeight; res(div); } } div.appendChild(cursor); step(); }); }
+
+/* ===== Panels / Navigation ===== */
+const navLogin = document.getElementById('nav-login');
+const navCrime = document.getElementById('nav-crime');
+const navActs = document.getElementById('nav-acts');
+const panelLogin = document.getElementById('panel-login');
+const panelCrime = document.getElementById('panel-crime');
+const panelActs = document.getElementById('panel-acts');
+const navButtons = [navLogin, navCrime, navActs];
+
+function showPanel(name){ navButtons.forEach(b => b.classList.remove('active'));
+  [panelLogin, panelCrime, panelActs].forEach(p => p.hidden = true);
+  if (name === 'login') { navLogin.classList.add('active'); panelLogin.hidden = false; document.getElementById('panelTitle').textContent = 'Access Console'; }
+  if (name === 'crime') { navCrime.classList.add('active'); panelCrime.hidden = false; document.getElementById('panelTitle').textContent = 'Criminal Records'; }
+  if (name === 'acts') { navActs.classList.add('active'); panelActs.hidden = false; document.getElementById('panelTitle').textContent = 'Crime Acts & Codes'; }
+}
+navLogin.addEventListener('click', ()=> showPanel('login'));
+navCrime.addEventListener('click', ()=> showPanel('crime'));
+navActs.addEventListener('click', ()=> showPanel('acts'));
+
+/* ===== Sample data ===== */
+const sampleCrimes = [
+  { id: 'C-1001', name: 'R. Verma', age: 34, offence: 'Cyber fraud', severity: 'High', notes: 'Multiple phishing campaigns targeting bank users. Seized devices show malware traces.' },
+  { id: 'C-1002', name: 'S. Patel', age: 27, offence: 'Petty theft', severity: 'Low', notes: 'Shoplifting incidents across 3 markets.' },
+  { id: 'C-1003', name: 'M. Goswami', age: 41, offence: 'Assault', severity: 'Medium', notes: 'Aggravated assault during public disturbance.' },
+  { id: 'C-1004', name: 'X. Doe', age: 22, offence: 'Unauthorized access', severity: 'Medium', notes: 'Broke into municipal wifi and modified records.' },
+  { id: 'C-1005', name: 'L. Sharma', age: 50, offence: 'Money laundering', severity: 'High', notes: 'Layered transactions via shell companies.' }
+];
+
+const sampleActs = [
+  { code: 'A-406', title: 'Cyber Fraud Provision', year: 2018, summary: 'Covers unauthorized transactions, identity theft and online deception. Penalties scale with amount involved.' },
+  { code: 'A-207', title: 'Theft & Larceny', year: 1993, summary: 'Defines petty and grand theft, punishable by fines and/or imprisonment based on value.' },
+  { code: 'A-310', title: 'Assault Regulations', year: 2002, summary: 'Outlines degrees of assault and related penalties.' },
+  { code: 'A-512', title: 'Money Laundering Statute', year: 2015, summary: 'Frames anti-money laundering obligations and punishments for laundering proceeds.' }
+];
+
+/* ===== Render tables ===== */
+function renderCrimeTable(data){ const tbody = document.querySelector('#crimeTable tbody'); tbody.innerHTML = ''; data.forEach(r => { const tr = document.createElement('tr'); tr.innerHTML = `<td>${r.id}</td><td>${r.name}</td><td>${r.age}</td><td>${r.offence}</td><td><span class="tag">${r.severity}</span></td>`; tr.addEventListener('click', ()=> onCrimeRowClick(r)); tbody.appendChild(tr); }); }
+function renderActTable(data){ const tbody = document.querySelector('#actTable tbody'); tbody.innerHTML = ''; data.forEach(a => { const tr = document.createElement('tr'); tr.innerHTML = `<td>${a.code}</td><td>${a.title}</td><td>${a.year}</td><td>${a.summary}</td>`; tr.addEventListener('click', ()=> showActDetail(a)); tbody.appendChild(tr); }); }
+
+function onCrimeRowClick(row){ appendTerm(`[record] ${row.id} · ${row.name} · ${row.offence} · severity=${row.severity}`); appendTerm(`[detail] ${row.notes}`, { muted: true }); // highlight briefly
+  const rows = Array.from(document.querySelectorAll('#crimeTable tbody tr')); rows.forEach(tr=> tr.style.outline='');
+  // find index
+}
+function showActDetail(act){ appendTerm(`[act] ${act.code} — ${act.title} (${act.year})`); appendTerm(`[summary] ${act.summary}`, { muted:true }); }
+
+/* ===== Search / filters ===== */
+const searchCrime = document.getElementById('searchCrime');
+const searchAct = document.getElementById('searchAct');
+searchCrime.addEventListener('input', ()=> { const q = searchCrime.value.toLowerCase(); const filtered = sampleCrimes.filter(r=> (r.name+ ' ' + r.offence + ' ' + r.id).toLowerCase().includes(q)); renderCrimeTable(filtered); });
+searchAct.addEventListener('input', ()=> { const q = searchAct.value.toLowerCase(); const filtered = sampleActs.filter(a=> (a.title + ' ' + a.summary + ' ' + a.code).toLowerCase().includes(q)); renderActTable(filtered); });
+
+/* ===== Export helpers ===== */
+function toCSV(rows, keys){ const hdr = keys.join(',') + '\n'; const lines = rows.map(r => keys.map(k=> '"'+String(r[k]||'').replace(/"/g,'""')+'"').join(',')); return hdr + lines.join('\n'); }
+function download(filename, str){ const blob = new Blob([str], {type:'text/csv'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url); }
+
+document.getElementById('exportCrime').addEventListener('click', ()=> { const csv = toCSV(sampleCrimes, ['id','name','age','offence','severity','notes']); download('criminal_data.csv', csv); appendTerm('[export] criminal_data.csv created'); });
+document.getElementById('exportActs').addEventListener('click', ()=> { const csv = toCSV(sampleActs, ['code','title','year','summary']); download('crime_acts.csv', csv); appendTerm('[export] crime_acts.csv created'); });
+
+/* ===== Login handling ===== */
+const userInput = document.getElementById('u');
+const passInput = document.getElementById('p');
+const loginBtn = document.getElementById('loginBtn');
+const demoBtn = document.getElementById('demoBtn');
+const clearBtn = document.getElementById('clearBtn');
+const status = document.getElementById('status');
+
+function setStatus(txt, good=false){ status.textContent = txt; status.classList.toggle('muted', !good); status.style.background = good ? 'linear-gradient(90deg,#00ff94,#00b3ff)' : ''; status.style.color = good ? '#001' : ''; }
+
+async function attemptLogin(){ const u = userInput.value.trim(); const p = passInput.value; setStatus('authenticating...', false); appendTerm(`[auth] attempt: ${u || '(empty)'}@local`); await typeLine('[auth] verifying credentials...', 8);
+  if (u === 'ansh' && p === 'neha') { setStatus('access granted', true); appendTerm('[auth] match found'); successSequence(); setTimeout(()=> { showPanel('crime'); renderCrimeTable(sampleCrimes); renderActTable(sampleActs); }, 900); } else { setStatus('access denied', false); failureSequence(); } }
+
+function successSequence(){ const card = document.getElementById('loginCard'); card.classList.add('access-granted'); appendTerm('[system] credentials verified — elevating privileges...'); for (let i=0;i<14;i++){ setTimeout(()=> appendTerm(`[payload] stream#${i+1} → ${Math.random().toString(36).slice(2,10)}`), 45*i); } setTimeout(()=> { appendTerm('[system] shell spawned — welcome, ansh!'); appendTerm('> Welcome back, ansh. Secure session started. 🎯'); }, 700); }
+
+function failureSequence(){ appendTerm('[auth] invalid credentials — intrusion detected'); const card = document.getElementById('loginCard'); card.style.transition = 'box-shadow .18s, transform .12s'; card.style.boxShadow = '0 0 18px rgba(255,80,80,0.18)'; card.style.transform = 'translateY(-6px)'; setTimeout(()=> { card.style.boxShadow = ''; card.style.transform = ''; }, 200); setTimeout(()=> appendTerm('[system] tip: try "ansh" / "neha" (case-sensitive)')); }
+
+loginBtn.addEventListener('click', attemptLogin);
+demoBtn.addEventListener('click', ()=> { userInput.value = 'ansh'; passInput.value = 'neha'; setStatus('demo filled', false); appendTerm('[ui] demo credentials filled'); });
+clearBtn.addEventListener('click', ()=> { userInput.value = ''; passInput.value = ''; setStatus('idle', false); appendTerm('[ui] cleared inputs', { muted: true }); });
+
+[userInput, passInput].forEach(el=>{ el.addEventListener('keydown', (e)=>{ if (e.key === 'Enter') attemptLogin(); }); });
+
+/* ===== Initial boot typing ===== */
+(async function init(){ await typeLine('[boot] securing virtual enclave...', 14); appendTerm('[boot] security profile: stealth · low footprint', { muted:true }); await typeLine('[notice] This is a demo page — no real hacking involved.', 12); })();
+
+/* ===== init render ===== */
+renderCrimeTable(sampleCrimes); renderActTable(sampleActs);
+
+/* ===== small auto feed ===== */
+setInterval(()=> { if (Math.random() < 0.14) { const msgs = ['[net] ping 192.168.0.' + (30 + Math.floor(Math.random()*200)), '[scan] port 22: closed', '[scan] port 443: open', `[node] entropy: ${(Math.random()*100).toFixed(2)}`, '[sync] shards: ' + (1 + Math.floor(Math.random()*8))]; appendTerm(msgs[Math.floor(Math.random()*msgs.length)], { muted: true }); } }, 1600);
+
+terminal.addEventListener('click', ()=> terminal.focus());
+</script>
+</body>
+</html>
